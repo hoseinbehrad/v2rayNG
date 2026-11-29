@@ -4,6 +4,9 @@ on:
   push:
     branches: [ "feature/**" ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,7 +28,21 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
-      - uses: actions/upload-artifact@v4
-        with:
-          name: v2rayng-debug-apk
-          path: V2rayNG/app/build/outputs/apk/**/*.apk
+      - name: Collect APKs
+        run: |
+          mkdir dist
+          find V2rayNG/app/build/outputs/apk -name '*.apk' | while read -r f; do
+            name=$(echo "${f#V2rayNG/app/build/outputs/apk/}" | tr '/' '_')
+            cp "$f" "dist/$name"
+          done
+          ls -la dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "debug-${{ github.run_number }}" dist/*.apk \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --prerelease \
+            --title "Debug build #${{ github.run_number }}" \
+            --notes "Debug build with download speed test (commit ${{ github.sha }})"
