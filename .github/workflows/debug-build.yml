@@ -15,6 +15,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Download core library
+        run: |
+          mkdir -p V2rayNG/app/libs
+          curl -fL -o V2rayNG/app/libs/libv2ray.aar \
+            https://github.com/2dust/AndroidLibXrayLite/releases/latest/download/libv2ray.aar
       - name: Build
         working-directory: V2rayNG
         run: |
