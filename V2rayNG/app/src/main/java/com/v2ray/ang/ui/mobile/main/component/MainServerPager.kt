@@ -56,6 +56,7 @@ import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.extension.nullIfBlank
 import com.v2ray.ang.handler.AngConfigManager
+import com.v2ray.ang.handler.SpeedtestManager
 import com.v2ray.ang.ui.mobile.compose.ItemDivider
 import com.v2ray.ang.ui.mobile.compose.ReorderableGridItem
 import com.v2ray.ang.ui.mobile.compose.ReorderableListItem
@@ -77,6 +78,7 @@ internal data class ServerRowUiModel(
     val statistics: String,
     val typeDescription: String,
     val testDelayMillis: Long,
+    val testSpeedMbps: Double,
     val subscriptionBadge: String,
 )
 
@@ -113,6 +115,7 @@ internal fun buildServerRowUiModel(
             ?: AngConfigManager.generateDescription(profile),
         typeDescription = serverProtocolDescription(profile),
         testDelayMillis = server.testDelayMillis,
+        testSpeedMbps = server.testSpeedMbps,
         subscriptionBadge = subscriptionRemarks.firstOrNull()?.toString().orEmpty(),
     )
 }
@@ -386,6 +389,11 @@ private fun ServerListItem(
     } else {
         stringResource(R.string.server_test_delay_value, row.testDelayMillis)
     }
+    val speedResult = if (row.testSpeedMbps > 0.0) {
+        stringResource(R.string.server_test_speed_value, SpeedtestManager.formatMbps(row.testSpeedMbps))
+    } else {
+        ""
+    }
     val selectedStateDescription = if (isSelected) {
         stringResource(R.string.acc_selected_server)
     } else {
@@ -492,6 +500,16 @@ private fun ServerListItem(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.width(8.dp))
+                if (speedResult.isNotEmpty()) {
+                    Text(
+                        speedResult,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorPing,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 Text(
                     testResult,
                     style = MaterialTheme.typography.bodySmall,

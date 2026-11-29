@@ -164,6 +164,10 @@ fun SettingsScreen(
 
     var isBooted by rememberMmkvBool(AppConfig.PREF_IS_BOOTED, false)
     var delayTestUrl by rememberMmkvString(AppConfig.PREF_DELAY_TEST_URL, "")
+    var downloadSpeedTestUrl by rememberMmkvString(
+        AppConfig.PREF_DOWNLOAD_SPEED_TEST_URL,
+        AppConfig.DOWNLOAD_SPEED_TEST_URL
+    )
     var realPingConcurrency by rememberMmkvString(AppConfig.PREF_REAL_PING_CONCURRENCY, "16")
     var ipApiUrl by rememberMmkvString(AppConfig.PREF_IP_API_URL, "")
 
@@ -664,6 +668,11 @@ fun SettingsScreen(
                     title = stringResource(R.string.title_pref_delay_test_url),
                     value = delayTestUrl,
                     onValueChanged = { delayTestUrl = it }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_download_speed_test_url),
+                    value = downloadSpeedTestUrl,
+                    onValueChanged = { downloadSpeedTestUrl = it }
                 )
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_real_ping_concurrency),

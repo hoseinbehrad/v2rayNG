@@ -38,6 +38,7 @@ enum class MainMoreMenuAction(@StringRes val labelRes: Int) {
     SortByTestResults(R.string.title_sort_by_test_results),
     TestAll(R.string.title_ping_all_server),
     TestAllRealPing(R.string.title_real_ping_all_server),
+    DownloadSpeedTest(R.string.menu_item_download_speed_test),
     UpdateSubscriptions(R.string.title_sub_update)
 }
 
@@ -68,9 +69,10 @@ fun ImportMenuContent(onAction: (MainAction) -> Unit) = AppDropdownMenuItems(
 )
 
 @Composable
-fun MoreMenuContent(onSelected: (MainMoreMenuAction) -> Unit) = AppDropdownMenuItems(
+fun MoreMenuContent(isRunning: Boolean, onSelected: (MainMoreMenuAction) -> Unit) = AppDropdownMenuItems(
     items = MainMoreMenuAction.entries,
     labelRes = { it.labelRes },
+    enabled = { it != MainMoreMenuAction.DownloadSpeedTest || isRunning },
     onSelected = onSelected
 )
 

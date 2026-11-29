@@ -32,11 +32,14 @@ object MessageHelper {
     /**
      * Sends an ordered service message and reports whether a daemon receiver handled it.
      * With no running daemon, the initial canceled result reaches [onResult] unchanged.
+     *
+     * @param requestId The optional request identifier echoed back with the daemon's reply.
      */
     internal fun sendMsg2ServiceForResult(
         ctx: Context,
         what: Int,
         content: Serializable,
+        requestId: String? = null,
         onResult: (handled: Boolean) -> Unit,
     ) {
         val resultReceiver = object : BroadcastReceiver() {
@@ -46,7 +49,7 @@ object MessageHelper {
         }
         try {
             ctx.sendOrderedBroadcast(
-                messageIntent(AppConfig.BROADCAST_ACTION_SERVICE, what, content),
+                messageIntent(AppConfig.BROADCAST_ACTION_SERVICE, what, content, requestId),
                 null,
                 resultReceiver,
                 null,
@@ -152,18 +155,22 @@ object MessageHelper {
      */
     private fun sendMsg(ctx: Context, action: String, what: Int, content: Serializable, requestId: String? = null) {
         try {
-            ctx.sendBroadcast(messageIntent(action, what, content).apply {
-                requestId?.let { putExtra(EXTRA_REQUEST_ID, it) }
-            })
+            ctx.sendBroadcast(messageIntent(action, what, content, requestId))
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to send message with action: $action", e)
         }
     }
 
-    private fun messageIntent(action: String, what: Int, content: Serializable): Intent =
+    private fun messageIntent(
+        action: String,
+        what: Int,
+        content: Serializable,
+        requestId: String? = null,
+    ): Intent =
         Intent(action).apply {
             `package` = AppConfig.ANG_PACKAGE
             putExtra("key", what)
             putExtra("content", content)
+            requestId?.let { putExtra(EXTRA_REQUEST_ID, it) }
         }
 }

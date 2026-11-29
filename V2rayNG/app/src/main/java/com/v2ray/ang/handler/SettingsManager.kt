@@ -381,6 +381,16 @@ object SettingsManager {
     }
 
     /**
+     * Get download speed test URL.
+     * @return The download speed test URL.
+     */
+    fun getDownloadSpeedTestUrl(): String {
+        return MmkvManager.decodeSettingsString(AppConfig.PREF_DOWNLOAD_SPEED_TEST_URL)
+            ?.takeIf { it.isNotBlank() }
+            ?: AppConfig.DOWNLOAD_SPEED_TEST_URL
+    }
+
+    /**
      * Get real ping concurrency.
      * @return The number of concurrent real-ping tests (clamped to 1..64).
      */
@@ -467,6 +477,7 @@ object SettingsManager {
         ensureDefaultValue(AppConfig.PREF_REMOTE_DNS, AppConfig.DNS_PROXY)
         ensureDefaultValue(AppConfig.PREF_DOMESTIC_DNS, AppConfig.DNS_DIRECT)
         ensureDefaultValue(AppConfig.PREF_DELAY_TEST_URL, AppConfig.DELAY_TEST_URL)
+        ensureDefaultValue(AppConfig.PREF_DOWNLOAD_SPEED_TEST_URL, AppConfig.DOWNLOAD_SPEED_TEST_URL)
         ensureDefaultValue(AppConfig.PREF_IP_API_URL, AppConfig.IP_API_URL)
         ensureDefaultValue(AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT, AppConfig.HEVTUN_RW_TIMEOUT)
         ensureDefaultValue(AppConfig.PREF_MUX_CONCURRENCY, "8")

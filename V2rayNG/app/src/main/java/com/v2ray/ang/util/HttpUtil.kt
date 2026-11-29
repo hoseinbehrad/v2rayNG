@@ -320,4 +320,65 @@ object HttpUtil {
             false
         }
     }
+
+    /** Received byte count and transfer duration of one throughput sample. */
+    data class ThroughputSample(val bytes: Long, val elapsedMillis: Long)
+
+    /**
+     * Reads the body of a URL through the configured proxy and samples the transfer.
+     *
+     * Timing starts with the first body chunk, so proxy and TLS handshakes do not deflate the
+     * measured throughput. Reading stops at [maxBytes], after [maxMillis] of transfer, when
+     * [isCancelled] reports a cancelled owner, or at the end of the body.
+     *
+     * @param request The request to read; its `timeout` bounds every connect and read operation.
+     * @param maxBytes The maximum number of body bytes to read.
+     * @param maxMillis The maximum transfer duration in milliseconds.
+     * @param isCancelled Polled before every chunk so a cancelled coroutine stops reading.
+     * @return The received byte count and transfer duration; zero bytes when the body was empty.
+     * @throws IOException If the request fails or the response is not successful.
+     */
+    @Throws(IOException::class)
+    fun downloadThroughput(
+        request: UrlContentRequest,
+        maxBytes: Long,
+        maxMillis: Long,
+        isCancelled: () -> Boolean = { false },
+    ): ThroughputSample {
+        val url = requireNotNull(request.url) { "Download speed test URL is empty" }
+        val client = buildOkHttpClient(request.timeout, request.httpPort, request.proxyUsername, request.proxyPassword, followRedirects = true)
+        val requestBuilder = Request.Builder()
+            .url(url)
+            .get()
+            .header("Connection", "close")
+        if (request.httpPort != 0 && !request.proxyUsername.isNullOrBlank() && !request.proxyPassword.isNullOrBlank()) {
+            requestBuilder.header("Proxy-Authorization", Credentials.basic(request.proxyUsername, request.proxyPassword))
+        }
+
+        client.newCall(requestBuilder.build()).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("Request failed with status code ${response.code}")
+            }
+            val body = response.body ?: throw IOException("Response body is empty")
+            var total = 0L
+            var startedNanos = 0L
+            val buffer = ByteArray(THROUGHPUT_BUFFER_SIZE)
+            body.byteStream().use { input ->
+                while (total < maxBytes) {
+                    if (isCancelled()) break
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    if (read == 0) continue
+                    if (startedNanos == 0L) startedNanos = System.nanoTime()
+                    total += read
+                    if (System.nanoTime() - startedNanos >= maxMillis * 1_000_000L) break
+                }
+            }
+            if (startedNanos == 0L) return ThroughputSample(0L, 0L)
+            val elapsedNanos = System.nanoTime() - startedNanos
+            return ThroughputSample(total, maxOf(1L, elapsedNanos / 1_000_000L))
+        }
+    }
+
+    private const val THROUGHPUT_BUFFER_SIZE = 64 * 1024
 }

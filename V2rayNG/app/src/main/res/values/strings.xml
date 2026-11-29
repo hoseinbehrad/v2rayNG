@@ -265,6 +265,7 @@
 
     <string name="title_pref_delay_test_url">Real delay test URL</string>
     <string name="summary_pref_delay_test_url" translatable="false">URL</string>
+    <string name="title_pref_download_speed_test_url">Download speed test URL</string>
     <string name="title_pref_real_ping_concurrency">Concurrent real-delay tests</string>
 
     <string name="title_pref_ip_api_url">Current connection info test URL</string>
@@ -369,6 +370,7 @@
     <string name="title_sub_update">Update subscription</string>
     <string name="title_ping_all_server">Test TCP delays (TCPing)</string>
     <string name="title_real_ping_all_server">Test real delays</string>
+    <string name="menu_item_download_speed_test">Test download speed</string>
     <string name="title_user_asset_setting">Asset files</string>
     <string name="title_sort_by_test_results">Sort by test results</string>
     <string name="title_filter_config">Filter configs</string>
@@ -425,6 +427,12 @@
     <string name="connection_test_testing_count">Testing %d configs…</string>
     <string name="connection_test_available">Connection succeeded in %1$s</string>
     <string name="server_test_delay_value">%1$d ms</string>
+    <string name="server_test_speed_value">%1$s Mbps</string>
+    <string name="server_test_speed_started">Testing download speed…</string>
+    <string name="server_test_speed_failed">Download speed test failed: %1$s</string>
+    <string name="server_test_speed_no_data">no data received</string>
+    <string name="server_test_speed_no_server">Select a server first</string>
+    <string name="server_test_speed_service_not_running">Start the service before testing download speed</string>
     <string name="connection_test_error">Connection test failed: %s</string>
     <string name="connection_test_fail">Internet unavailable</string>
     <string name="connection_test_error_status_code">Error code: #%d</string>

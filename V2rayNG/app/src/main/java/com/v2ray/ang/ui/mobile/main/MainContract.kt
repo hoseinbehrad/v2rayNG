@@ -2,6 +2,7 @@ package com.v2ray.ang.ui.mobile.main
 
 import android.graphics.Bitmap
 import com.v2ray.ang.dto.ConnectionTestResult
+import com.v2ray.ang.dto.DownloadSpeedTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.RealPingResult
@@ -42,6 +43,7 @@ sealed interface MainAction {
     data object RefreshGroups : MainAction
     data object ToggleService : MainAction
     data object TestCurrentServer : MainAction
+    data object TestCurrentServerDownloadSpeed : MainAction
     data object TestAllServers : MainAction
     data object TestRealAllServers : MainAction
     data object CancelTesting : MainAction
@@ -88,6 +90,8 @@ sealed class MainServiceEvent {
     data object StateStopSuccess : MainServiceEvent()
     data class MeasureDelayResult(val result: ConnectionTestResult, val requestId: String) : MainServiceEvent()
     data class MeasureDelayCancelled(val requestId: String) : MainServiceEvent()
+    data class DownloadSpeedResult(val result: DownloadSpeedTestResult, val requestId: String) : MainServiceEvent()
+    data class DownloadSpeedCancelled(val requestId: String) : MainServiceEvent()
     data class MeasureConfigSuccess(val result: RealPingResult, val requestId: String) : MainServiceEvent()
     data class MeasureConfigNotify(val progress: String, val requestId: String) : MainServiceEvent()
     data class MeasureConfigFinish(val requestId: String) : MainServiceEvent()
@@ -99,6 +103,7 @@ internal class MainTestRequests {
     data class Bulk(val id: String, val groupId: String)
 
     private var current: String? = null
+    private var speed: String? = null
     var bulk: Bulk? = null
         private set
     val isTesting: Boolean get() = current != null || bulk != null
@@ -125,5 +130,13 @@ internal class MainTestRequests {
 
     fun cancelBulk() {
         bulk = null
+    }
+
+    fun beginSpeed(): String = UUID.randomUUID().toString().also { speed = it }
+
+    fun completeSpeed(id: String): Boolean {
+        if (id != speed) return false
+        speed = null
+        return true
     }
 }

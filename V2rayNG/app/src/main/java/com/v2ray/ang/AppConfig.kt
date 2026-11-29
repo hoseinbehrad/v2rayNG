@@ -76,6 +76,7 @@ object AppConfig {
     const val PREF_DNS_PARALLEL_QUERY = "pref_dns_parallel_query"
     const val PREF_DNS_SERVE_STALE = "pref_dns_serve_stale"
     const val PREF_DELAY_TEST_URL = "pref_delay_test_url"
+    const val PREF_DOWNLOAD_SPEED_TEST_URL = "pref_download_speed_test_url"
     const val PREF_IP_API_URL = "pref_ip_api_url"
     const val PREF_LOGLEVEL = "pref_core_loglevel"
     const val PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD = "pref_outbound_domain_resolve_method"
@@ -143,6 +144,12 @@ object AppConfig {
     const val TG_CHANNEL_URL = "https://t.me/github_2dust"
     const val DELAY_TEST_URL = "https://www.gstatic.com/generate_204"
     const val DELAY_TEST_URL2 = "https://www.google.com/generate_204"
+    const val DOWNLOAD_SPEED_TEST_URL = "https://speed.cloudflare.com/__down?bytes=10485760"
+
+    /** Download speed test limits: 10 MiB of body or 8 s of transfer, whichever ends first. */
+    const val DOWNLOAD_SPEED_TEST_MAX_BYTES = 10 * 1024 * 1024
+    const val DOWNLOAD_SPEED_TEST_MAX_MILLIS = 8_000L
+    const val DOWNLOAD_SPEED_TEST_TIMEOUT_MILLIS = 5_000
     const val OBSERVATORY_LEAST_PING_INTERVAL = "3m"
     const val OBSERVATORY_LEAST_LOAD_INTERVAL = "5m"
     const val OBSERVATORY_LEAST_LOAD_METHOD = "HEAD"
@@ -206,6 +213,10 @@ object AppConfig {
     const val MSG_MEASURE_CONFIG_SUCCESS = 72
     const val MSG_MEASURE_CONFIG_NOTIFY = 73
     const val MSG_MEASURE_CONFIG_FINISH = 74
+
+    const val MSG_MEASURE_DOWNLOAD_SPEED = 9
+    const val MSG_MEASURE_DOWNLOAD_SPEED_RESULT = 91
+    const val MSG_MEASURE_DOWNLOAD_SPEED_CANCEL = 92
 
     const val MSG_SUB_UPDATE_START = 8
     const val MSG_SUB_UPDATE_CANCEL = 81

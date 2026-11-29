@@ -57,7 +57,11 @@ import com.v2ray.ang.ui.mobile.main.component.ImportMenuAction
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.component.MainMoreMenuAction
 
-internal val tvMoreMenuActions = MainMoreMenuAction.entries - setOf(MainMoreMenuAction.RestartService, MainMoreMenuAction.DeleteAll)
+internal val tvMoreMenuActions = MainMoreMenuAction.entries - setOf(
+    MainMoreMenuAction.RestartService,
+    MainMoreMenuAction.DeleteAll,
+    MainMoreMenuAction.DownloadSpeedTest,
+)
 
 internal enum class TvToolbarAction {
     Start, Test, Search, Add, Restart, More;
@@ -243,6 +247,7 @@ private fun MainMoreMenuAction.dispatch(onAction: (MainAction) -> Unit, onBulkDe
         MainMoreMenuAction.SortByTestResults -> onAction(MainAction.SortByTestResults)
         MainMoreMenuAction.TestAll -> onAction(MainAction.TestAllServers)
         MainMoreMenuAction.TestAllRealPing -> onAction(MainAction.TestRealAllServers)
+        MainMoreMenuAction.DownloadSpeedTest -> Unit // Not shown in the TV menu.
         MainMoreMenuAction.UpdateSubscriptions -> onAction(MainAction.UpdateSubscriptions)
     }
 }

@@ -515,6 +515,39 @@ object MmkvManager {
     }
 
     /**
+     * Encodes the server download speed test result in Mbps.
+     *
+     * @param guid The server GUID.
+     * @param testResult The measured download speed in Mbps, 0.0 when there is no result.
+     */
+    fun encodeServerTestSpeedMbps(guid: String, testResult: Double) {
+        if (guid.isBlank()) {
+            return
+        }
+        val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
+        aff.testSpeedMbps = testResult
+        serverAffStorage.encode(guid, JsonUtil.toJson(aff))
+    }
+
+    /**
+     * Clears the download speed test result of one server.
+     *
+     * @param guid The server GUID.
+     */
+    fun clearServerTestSpeedMbps(guid: String) {
+        encodeServerTestSpeedMbps(guid, 0.0)
+    }
+
+    /**
+     * Clears all download speed test results.
+     *
+     * @param keys The list of server GUIDs.
+     */
+    fun clearAllTestSpeedResults(keys: List<String>?) {
+        keys?.forEach { key -> clearServerTestSpeedMbps(key) }
+    }
+
+    /**
      * Removes all server configurations.
      *
      * @return The number of server configurations removed.

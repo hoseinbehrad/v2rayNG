@@ -16,6 +16,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.ConnectionTestResult
+import com.v2ray.ang.dto.DownloadSpeedTestResult
 import com.v2ray.ang.dto.GroupMapItem
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.RealPingResult
@@ -32,6 +33,7 @@ import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.handler.SpeedtestManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.ui.mobile.main.MainAction
@@ -128,6 +130,12 @@ class MainViewModel(
                     ?.let { MainServiceEvent.MeasureDelayResult(it, requestId) }
 
                 AppConfig.MSG_MEASURE_DELAY_CANCEL -> MainServiceEvent.MeasureDelayCancelled(requestId)
+
+                AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_RESULT -> safeIntent
+                    .serializable<DownloadSpeedTestResult>("content")
+                    ?.let { MainServiceEvent.DownloadSpeedResult(it, requestId) }
+
+                AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_CANCEL -> MainServiceEvent.DownloadSpeedCancelled(requestId)
 
                 AppConfig.MSG_MEASURE_CONFIG_SUCCESS -> safeIntent
                     .serializable<RealPingResult>("content")
@@ -285,6 +293,28 @@ class MainViewModel(
                     resetTestStatus()
                 }
             }
+
+            is MainServiceEvent.DownloadSpeedResult -> {
+                if (!testRequests.completeSpeed(event.requestId)) return
+                val result = event.result
+                if (result.mbps > 0.0 && result.errorMessage.isBlank()) {
+                    viewModelScope.launch {
+                        withContext(ioDispatcher) {
+                            MmkvManager.encodeServerTestSpeedMbps(result.guid, result.mbps)
+                        }
+                        applyTestSpeedResult(result.guid, result.mbps)
+                        toastSuccess(getString(R.string.server_test_speed_value, SpeedtestManager.formatMbps(result.mbps)))
+                    }
+                } else {
+                    val detail = result.errorMessage.ifBlank { getString(R.string.server_test_speed_no_data) }
+                    toastError(getString(R.string.server_test_speed_failed, detail))
+                }
+            }
+
+            is MainServiceEvent.DownloadSpeedCancelled -> {
+                // A stopped or superseded test keeps the previous row value and stays silent.
+                testRequests.completeSpeed(event.requestId)
+            }
         }
     }
 
@@ -319,6 +349,35 @@ class MainViewModel(
                 servers = applyTestDelayResults(current.servers, updates),
                 rows = applyTestDelayResultsToRows(current.rows, updates),
             )
+        }
+    }
+
+    /**
+     * Patches one download speed result into the cached groups and the visible rows.
+     * The persisted value is read back from storage on the next group reload.
+     */
+    private suspend fun applyTestSpeedResult(guid: String, mbps: Double) {
+        cacheMutex.withLock {
+            groupDataCache.keys.toList().forEach { groupId ->
+                val cached = groupDataCache[groupId] ?: return@forEach
+                if (cached.any { it.guid == guid && it.testSpeedMbps != mbps }) {
+                    groupDataCache[groupId] = cached.map { server ->
+                        if (server.guid == guid) server.copy(testSpeedMbps = mbps) else server
+                    }
+                }
+            }
+        }
+        groupUiFlows.values.forEach { flow ->
+            flow.update { current ->
+                current.copy(
+                    servers = current.servers.map { server ->
+                        if (server.guid == guid) server.copy(testSpeedMbps = mbps) else server
+                    },
+                    rows = current.rows.map { row ->
+                        if (row.guid == guid) row.copy(testSpeedMbps = mbps) else row
+                    },
+                )
+            }
         }
     }
 
@@ -382,6 +441,7 @@ class MainViewModel(
             MainAction.RefreshGroups -> setupGroupTab(forceRefresh = true)
             MainAction.TestAllServers -> testAllRealPing(true)
             MainAction.TestRealAllServers -> testAllRealPing()
+            MainAction.TestCurrentServerDownloadSpeed -> testCurrentServerDownloadSpeed()
             MainAction.CancelTesting -> cancelAllPing()
             MainAction.RemoveAllServers -> removeAllServerAsync()
             MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
@@ -460,7 +520,8 @@ class MainViewModel(
             ServersCache(
                 guid = guid,
                 profile = profile.copy(),
-                testDelayMillis = affiliation?.testDelayMillis ?: 0L
+                testDelayMillis = affiliation?.testDelayMillis ?: 0L,
+                testSpeedMbps = affiliation?.testSpeedMbps ?: 0.0
             )
         }
 
@@ -998,6 +1059,35 @@ class MainViewModel(
         if (!uiState.value.isRunning) return
         _uiState.update { it.copy(isTesting = true, status = MainStatus.Testing) }
         testCurrentServerRealPingService("")
+    }
+
+    /**
+     * Runs one download speed test for the selected server through the running proxy.
+     * The previous row value stays visible until a new result replaces it.
+     */
+    fun testCurrentServerDownloadSpeed() {
+        if (!uiState.value.isRunning) {
+            toastError(R.string.server_test_speed_service_not_running)
+            return
+        }
+        val guid = uiState.value.selectedGuid
+        if (guid.isNullOrBlank()) {
+            toastError(R.string.server_test_speed_no_server)
+            return
+        }
+
+        val requestId = testRequests.beginSpeed()
+        toastSuccess(R.string.server_test_speed_started)
+        MessageHelper.sendMsg2ServiceForResult(
+            app,
+            AppConfig.MSG_MEASURE_DOWNLOAD_SPEED,
+            guid,
+            requestId
+        ) { handled ->
+            if (!handled) {
+                mainServiceEventChannel.trySend(MainServiceEvent.DownloadSpeedCancelled(requestId))
+            }
+        }
     }
 
     private fun onTestsFinished(requestId: String) {

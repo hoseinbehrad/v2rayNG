@@ -15,6 +15,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.contracts.IDialerService
 import com.v2ray.ang.contracts.ServiceControl
 import com.v2ray.ang.dto.ConnectionTestResult
+import com.v2ray.ang.dto.DownloadSpeedTestResult
 import com.v2ray.ang.dto.OutboundTrafficStat
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.BrowserDialerMode
@@ -36,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import libv2ray.CoreCallbackHandler
@@ -53,6 +55,13 @@ object CoreServiceManager {
     private var browserDialer: IDialerService? = null
     private var networkMonitor: NetworkMonitor? = null
     private val connectionTestScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Scope for download speed tests. It is separate from [connectionTestScope] so that a late
+     * delay test cannot abort a running transfer, and it is cancelled whenever the core stops or
+     * reloads.
+     */
+    private val speedTestScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
     private var isReloading = false
@@ -191,6 +200,7 @@ object CoreServiceManager {
      */
     fun stopCoreLoop(): Boolean {
         connectionTestScope.coroutineContext.cancelChildren()
+        speedTestScope.coroutineContext.cancelChildren()
         val service = getService() ?: return false
 
         networkMonitor?.unregister()
@@ -262,6 +272,7 @@ object CoreServiceManager {
 
             isReloading = true
             connectionTestScope.coroutineContext.cancelChildren()
+            speedTestScope.coroutineContext.cancelChildren()
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start...")
 
             coreController.stopLoop()
@@ -380,6 +391,59 @@ object CoreServiceManager {
         }.invokeOnCompletion { cause ->
             if (cause is CancellationException) {
                 MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
+            }
+        }
+    }
+
+    /**
+     * Measures the download throughput of the current connection.
+     * Runs one HTTP request through the local proxy inbound and reports the result to the UI.
+     *
+     * @param guid The tested server GUID.
+     * @param requestId The UI request identifier echoed back with the result.
+     */
+    private fun measureDownloadSpeed(guid: String, requestId: String) {
+        val service = getService() ?: return
+        if (!isRunning() || isReloading || guid.isBlank()) {
+            MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_CANCEL, "", requestId)
+            return
+        }
+
+        speedTestScope.coroutineContext.cancelChildren()
+        speedTestScope.launch {
+            var mbps = -1.0
+            var errorStr = ""
+
+            try {
+                mbps = SpeedtestManager.measureDownloadSpeed(
+                    url = SettingsManager.getDownloadSpeedTestUrl(),
+                    httpPort = SettingsManager.getHttpPort(),
+                    isCancelled = { !isActive }
+                ).mbps
+                if (mbps <= 0.0) {
+                    LogUtil.w(AppConfig.TAG, "StartCore-Manager: Download speed test received no data, guid=$guid")
+                }
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure download speed, guid=$guid", e)
+                errorStr = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
+            }
+
+            ensureActive()
+            val result = DownloadSpeedTestResult(
+                guid = guid,
+                mbps = mbps,
+                errorMessage = errorStr
+            )
+            withContext(Dispatchers.Main.immediate) {
+                if (isRunning()) {
+                    MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_RESULT, result, requestId)
+                } else {
+                    MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_CANCEL, "", requestId)
+                }
+            }
+        }.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_CANCEL, "", requestId)
             }
         }
     }
@@ -520,6 +584,14 @@ object CoreServiceManager {
                 AppConfig.MSG_MEASURE_DELAY -> {
                     if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
                     measureV2rayDelay(intent.getStringExtra("content").orEmpty())
+                }
+
+                AppConfig.MSG_MEASURE_DOWNLOAD_SPEED -> {
+                    if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
+                    measureDownloadSpeed(
+                        guid = intent.getStringExtra("content").orEmpty(),
+                        requestId = intent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty()
+                    )
                 }
             }
 
