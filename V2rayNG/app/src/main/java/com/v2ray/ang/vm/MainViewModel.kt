@@ -1175,11 +1175,14 @@ class MainViewModel(
     }
 
     /**
-     * Runs a download speed batch for every server of the current group.
+     * Runs a download speed batch for the current group.
      *
      * The click first refreshes the delays of the group, because a server that cannot answer the
      * delay test cannot download either. The batch starts once that delay run finishes, and it is
      * joined rather than restarted when a delay run is already in flight.
+     *
+     * Only the servers with the lowest measured delay are measured, up to the configured batch
+     * size, so one click on a large group does not become an hours-long run.
      */
     fun testAllServersDownloadSpeed() {
         if (testRequests.isSpeedBatchTesting) return
@@ -1205,7 +1208,10 @@ class MainViewModel(
             resetTestStatus()
             return
         }
-        val targets = servers.filter { it.testDelayMillis > 0L }
+        val targets = servers
+            .filter { it.testDelayMillis > 0L }
+            .sortedBy { it.testDelayMillis }
+            .take(SettingsManager.getDownloadSpeedTestMaxServers())
         if (targets.isEmpty()) {
             toastError(R.string.server_test_speed_no_alive_server)
             resetTestStatus()

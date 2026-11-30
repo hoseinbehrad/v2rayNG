@@ -129,17 +129,20 @@ fun SettingsEditItem(
     title: String,
     value: String,
     onValueChanged: (String) -> Unit,
+    summary: String? = null,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isPassword: Boolean = false,
     keyboardNumber: Boolean = false
 ) {
     var showDialog by remember { mutableStateOf(false) }
-    val description = if (isPassword) {
+    val shownValue = if (isPassword) {
         if (value.isEmpty()) null else "******"
     } else {
         value.ifEmpty { null }
     }
+    // The summary explains the setting and stays visible above the current value.
+    val description = listOfNotNull(summary?.ifEmpty { null }, shownValue).joinToString("\n")
 
     SettingsItemRow(
         icon = icon,

@@ -77,6 +77,8 @@ object AppConfig {
     const val PREF_DNS_SERVE_STALE = "pref_dns_serve_stale"
     const val PREF_DELAY_TEST_URL = "pref_delay_test_url"
     const val PREF_DOWNLOAD_SPEED_TEST_URL = "pref_download_speed_test_url"
+    const val PREF_DOWNLOAD_SPEED_TEST_DATA_CAP_MB = "pref_download_speed_test_data_cap_mb"
+    const val PREF_DOWNLOAD_SPEED_TEST_MAX_SERVERS = "pref_download_speed_test_max_servers"
     const val PREF_IP_API_URL = "pref_ip_api_url"
     const val PREF_LOGLEVEL = "pref_core_loglevel"
     const val PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD = "pref_outbound_domain_resolve_method"
@@ -146,14 +148,33 @@ object AppConfig {
     const val DELAY_TEST_URL2 = "https://www.google.com/generate_204"
     const val DOWNLOAD_SPEED_TEST_URL = "https://speed.cloudflare.com/__down?bytes=10485760"
 
-    /** Download speed test limits: 10 MiB of body or 8 s of transfer, whichever ends first. */
-    const val DOWNLOAD_SPEED_TEST_MAX_BYTES = 10 * 1024 * 1024
+    /**
+     * Download speed test limits: the configured data cap of body or 8 s of transfer, whichever
+     * ends first. [DOWNLOAD_SPEED_TEST_DEFAULT_DATA_CAP_MB] is the cap used until one is chosen.
+     */
     const val DOWNLOAD_SPEED_TEST_MAX_MILLIS = 8_000L
     const val DOWNLOAD_SPEED_TEST_TIMEOUT_MILLIS = 5_000
+    const val DOWNLOAD_SPEED_TEST_DEFAULT_DATA_CAP_MB = 5
 
     /**
-     * Batch results report the throughput of the best full 1-second window, so one short burst
-     * cannot inflate the value of a server that is slow on average.
+     * Smallest sample that still describes a link. Fewer received bytes are an error or block
+     * page, and a transfer that ended before [DOWNLOAD_SPEED_TEST_MIN_MILLIS] is only a
+     * measurement when it read the whole configured data cap, as a fast link does.
+     */
+    const val DOWNLOAD_SPEED_TEST_MIN_BYTES = 256 * 1024L
+    const val DOWNLOAD_SPEED_TEST_MIN_MILLIS = 300L
+
+    /**
+     * How many of the fastest servers one batch measures; a stored value of
+     * [DOWNLOAD_SPEED_TEST_ALL_SERVERS] measures every reachable server.
+     */
+    const val DOWNLOAD_SPEED_TEST_DEFAULT_MAX_SERVERS = 10
+    const val DOWNLOAD_SPEED_TEST_ALL_SERVERS = "all"
+
+    /**
+     * Sampling window of the batch download speed test. A batch reports the larger of the best
+     * complete window and the whole-transfer average, so one short burst cannot inflate the value
+     * of a server that is slow on average, and a stalled window cannot hide a valid average.
      */
     const val DOWNLOAD_SPEED_TEST_PEAK_WINDOW_MILLIS = 1_000L
 

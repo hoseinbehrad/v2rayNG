@@ -168,6 +168,14 @@ fun SettingsScreen(
         AppConfig.PREF_DOWNLOAD_SPEED_TEST_URL,
         AppConfig.DOWNLOAD_SPEED_TEST_URL
     )
+    var downloadSpeedTestDataCap by rememberMmkvString(
+        AppConfig.PREF_DOWNLOAD_SPEED_TEST_DATA_CAP_MB,
+        AppConfig.DOWNLOAD_SPEED_TEST_DEFAULT_DATA_CAP_MB.toString()
+    )
+    var downloadSpeedTestMaxServers by rememberMmkvString(
+        AppConfig.PREF_DOWNLOAD_SPEED_TEST_MAX_SERVERS,
+        AppConfig.DOWNLOAD_SPEED_TEST_DEFAULT_MAX_SERVERS.toString()
+    )
     var realPingConcurrency by rememberMmkvString(AppConfig.PREF_REAL_PING_CONCURRENCY, "16")
     var ipApiUrl by rememberMmkvString(AppConfig.PREF_IP_API_URL, "")
 
@@ -203,6 +211,10 @@ fun SettingsScreen(
     val xudpQuicValues = stringArrayResource(R.array.mux_xudp_quic_value).toList()
     val fragmentPacketsEntries = stringArrayResource(R.array.fragment_packets).toList()
     val fragmentPacketsValues = stringArrayResource(R.array.fragment_packets).toList()
+    val downloadSpeedTestDataCapEntries = stringArrayResource(R.array.download_speed_test_data_cap).toList()
+    val downloadSpeedTestDataCapValues = stringArrayResource(R.array.download_speed_test_data_cap_value).toList()
+    val downloadSpeedTestMaxServersEntries = stringArrayResource(R.array.download_speed_test_max_servers).toList()
+    val downloadSpeedTestMaxServersValues = stringArrayResource(R.array.download_speed_test_max_servers_value).toList()
     val observatoryLeastLoadMethodEntries = stringArrayResource(R.array.observatory_least_load_method).toList()
     val observatoryLeastLoadMethodValues = stringArrayResource(R.array.observatory_least_load_method).toList()
     val modeEntries = stringArrayResource(R.array.mode_entries).toList()
@@ -672,7 +684,22 @@ fun SettingsScreen(
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_download_speed_test_url),
                     value = downloadSpeedTestUrl,
+                    summary = stringResource(R.string.summary_pref_download_speed_test_url),
                     onValueChanged = { downloadSpeedTestUrl = it }
+                )
+                SettingsListItem(
+                    title = stringResource(R.string.title_pref_download_speed_test_data_cap),
+                    entries = downloadSpeedTestDataCapEntries,
+                    values = downloadSpeedTestDataCapValues,
+                    selectedValue = downloadSpeedTestDataCap,
+                    onSelected = { downloadSpeedTestDataCap = it }
+                )
+                SettingsListItem(
+                    title = stringResource(R.string.title_pref_download_speed_test_max_servers),
+                    entries = downloadSpeedTestMaxServersEntries,
+                    values = downloadSpeedTestMaxServersValues,
+                    selectedValue = downloadSpeedTestMaxServers,
+                    onSelected = { downloadSpeedTestMaxServers = it }
                 )
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_real_ping_concurrency),

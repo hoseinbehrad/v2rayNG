@@ -107,7 +107,8 @@ object SpeedtestManager {
      * @param httpPort The local proxy inbound port.
      * @param isCancelled Polled while reading so cancelling the owning coroutine stops the transfer.
      * @return The measured throughput and the number of received body bytes.
-     * @throws IOException If the URL or the inbound is unusable, or the request fails.
+     * @throws IOException If the URL or the inbound is unusable, the request fails, or the
+     * received data is too small or too short to be a measurement.
      */
     @Throws(IOException::class)
     fun measureDownloadSpeed(
@@ -122,6 +123,7 @@ object SpeedtestManager {
             throw IOException("Local proxy inbound is not available")
         }
 
+        val dataCapBytes = SettingsManager.getDownloadSpeedTestDataCapBytes()
         val sample = HttpUtil.downloadThroughput(
             request = UrlContentRequest(
                 url = url,
@@ -130,10 +132,11 @@ object SpeedtestManager {
                 proxyUsername = SettingsManager.getSocksUsername(),
                 proxyPassword = SettingsManager.getSocksPassword()
             ),
-            maxBytes = AppConfig.DOWNLOAD_SPEED_TEST_MAX_BYTES.toLong(),
+            maxBytes = dataCapBytes,
             maxMillis = AppConfig.DOWNLOAD_SPEED_TEST_MAX_MILLIS,
             isCancelled = isCancelled
         )
+        requireValidDownloadSample(sample, dataCapBytes)
         return DownloadSpeed(
             mbps = computeDownloadMbps(sample.bytes, sample.elapsedMillis),
             bytes = sample.bytes
@@ -147,15 +150,16 @@ object SpeedtestManager {
      * Measures download throughput for the batch test through the loopback inbound of the
      * per-server core started by [com.v2ray.ang.service.DownloadSpeedBatchWorker].
      *
-     * The reported value is the best complete 1-second window, because a batch run is too short
-     * for a whole-transfer average to describe the link a browser would see. A transfer that ends
-     * before one window completes falls back to the average of the whole transfer.
+     * The reported value is the larger of the best complete 1-second window and the
+     * whole-transfer average: a run that ends before one window completes still has a real
+     * average, and one stalled window must not hide it.
      *
      * @param url The download speed test URL.
      * @param httpPort The loopback SOCKS inbound port of the per-server core.
      * @param isCancelled Polled while reading so cancelling the owning coroutine stops the transfer.
      * @return The reported throughput and the number of received body bytes.
-     * @throws IOException If the URL or the inbound is unusable, or the request fails.
+     * @throws IOException If the URL or the inbound is unusable, the request fails, or the
+     * received data is too small or too short to be a measurement.
      */
     @Throws(IOException::class)
     fun measureDownloadSpeedPeak(
@@ -170,17 +174,19 @@ object SpeedtestManager {
             throw IOException("Local proxy inbound is not available")
         }
 
+        val dataCapBytes = SettingsManager.getDownloadSpeedTestDataCapBytes()
         val sample = HttpUtil.downloadThroughput(
             request = UrlContentRequest(
                 url = url,
                 timeout = AppConfig.DOWNLOAD_SPEED_TEST_TIMEOUT_MILLIS,
                 httpPort = httpPort
             ),
-            maxBytes = AppConfig.DOWNLOAD_SPEED_TEST_MAX_BYTES.toLong(),
+            maxBytes = dataCapBytes,
             maxMillis = AppConfig.DOWNLOAD_SPEED_TEST_MAX_MILLIS,
             isCancelled = isCancelled,
             proxyType = Proxy.Type.SOCKS
         )
+        requireValidDownloadSample(sample, dataCapBytes)
         return PeakDownloadSpeed(
             mbps = resolveDownloadMbps(sample.bytes, sample.elapsedMillis, sample.peakMbps),
             bytes = sample.bytes
@@ -193,10 +199,11 @@ object SpeedtestManager {
      * @param bytes The number of received body bytes.
      * @param elapsedMillis The transfer duration in milliseconds.
      * @param peakMbps The best complete sampling window, or 0.0 when none completed.
-     * @return The peak window throughput, or the whole-transfer average when no window completed.
+     * @return The larger of the peak window throughput and the whole-transfer average, so a
+     * stalled window cannot hide a valid average.
      */
     internal fun resolveDownloadMbps(bytes: Long, elapsedMillis: Long, peakMbps: Double): Double =
-        if (peakMbps > 0.0) peakMbps else computeDownloadMbps(bytes, elapsedMillis)
+        maxOf(peakMbps, computeDownloadMbps(bytes, elapsedMillis))
 
     /**
      * Converts a received byte count and its transfer duration to decimal megabits per second.
@@ -210,6 +217,45 @@ object SpeedtestManager {
             return 0.0
         }
         return bytes * 8.0 / elapsedMillis / 1000.0
+    }
+
+    /**
+     * Whether a sample still describes the measured link.
+     *
+     * Fewer than [AppConfig.DOWNLOAD_SPEED_TEST_MIN_BYTES] received bytes are an error page or a
+     * truncated body, not a speed. A transfer shorter than
+     * [AppConfig.DOWNLOAD_SPEED_TEST_MIN_MILLIS] cannot fill a sampling window, so it counts only
+     * when it read the whole configured data cap, which is a real result of a fast link.
+     *
+     * @param sample The measured sample.
+     * @param dataCapBytes The data cap the transfer was allowed to read.
+     * @return true when the sample may be reported as a measured speed.
+     */
+    internal fun isDownloadSampleValid(sample: HttpUtil.ThroughputSample, dataCapBytes: Long): Boolean {
+        if (sample.bytes < AppConfig.DOWNLOAD_SPEED_TEST_MIN_BYTES) {
+            return false
+        }
+        return sample.elapsedMillis >= AppConfig.DOWNLOAD_SPEED_TEST_MIN_MILLIS ||
+            sample.bytes >= dataCapBytes
+    }
+
+    /**
+     * Rejects a sample that would only report a placeholder as a measured speed.
+     *
+     * @param sample The measured sample.
+     * @param dataCapBytes The data cap the transfer was allowed to read.
+     * @throws IOException If the sample is too small or too short to be a measurement.
+     */
+    @Throws(IOException::class)
+    private fun requireValidDownloadSample(sample: HttpUtil.ThroughputSample, dataCapBytes: Long) {
+        if (isDownloadSampleValid(sample, dataCapBytes)) {
+            return
+        }
+        LogUtil.w(
+            AppConfig.TAG,
+            "Download speed test rejected the sample: bytes=${sample.bytes}, elapsedMillis=${sample.elapsedMillis}, dataCapBytes=$dataCapBytes"
+        )
+        throw IOException("Received too little data to measure the speed")
     }
 
     /**

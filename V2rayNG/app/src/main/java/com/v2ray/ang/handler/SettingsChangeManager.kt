@@ -21,6 +21,9 @@ object SettingsChangeManager {
         AppConfig.PREF_UI_MODE_NIGHT,
         AppConfig.PREF_DYNAMIC_COLOR,
         AppConfig.PREF_IS_BOOTED,
+        // Read when a speed test starts, so they never change the core configuration.
+        AppConfig.PREF_DOWNLOAD_SPEED_TEST_DATA_CAP_MB,
+        AppConfig.PREF_DOWNLOAD_SPEED_TEST_MAX_SERVERS,
     )
 
     /**

@@ -266,6 +266,9 @@
     <string name="title_pref_delay_test_url">Real delay test URL</string>
     <string name="summary_pref_delay_test_url" translatable="false">URL</string>
     <string name="title_pref_download_speed_test_url">Download speed test URL</string>
+    <string name="summary_pref_download_speed_test_url">Used by the single and the batch download speed test. Each test reads at most the data cap below, even when this URL asks for more.</string>
+    <string name="title_pref_download_speed_test_data_cap">Data per speed test</string>
+    <string name="title_pref_download_speed_test_max_servers">Servers per batch test</string>
     <string name="title_pref_real_ping_concurrency">Concurrent real-delay tests</string>
 
     <string name="title_pref_ip_api_url">Current connection info test URL</string>
@@ -548,6 +551,34 @@
         <item>Least Load</item>
         <item>Random</item>
         <item>Round Robin</item>
+    </string-array>
+
+    <string-array name="download_speed_test_data_cap" translatable="false">
+        <item>1 MB</item>
+        <item>2 MB</item>
+        <item>5 MB</item>
+        <item>10 MB</item>
+    </string-array>
+
+    <string-array name="download_speed_test_data_cap_value" translatable="false">
+        <item>1</item>
+        <item>2</item>
+        <item>5</item>
+        <item>10</item>
+    </string-array>
+
+    <string-array name="download_speed_test_max_servers">
+        <item>5</item>
+        <item>10</item>
+        <item>20</item>
+        <item>All</item>
+    </string-array>
+
+    <string-array name="download_speed_test_max_servers_value" translatable="false">
+        <item>5</item>
+        <item>10</item>
+        <item>20</item>
+        <item>all</item>
     </string-array>
 
     <string name="backup_location_local">Local</string>

@@ -419,7 +419,7 @@ object HttpUtil {
             return ThroughputSample(
                 bytes = total,
                 elapsedMillis = maxOf(1L, elapsedNanos / 1_000_000L),
-                peakMbps = peakWindowBytesPerSecond * 8.0 / 1_000_000_000.0,
+                peakMbps = peakWindowBytesPerSecond * 8.0 / 1_000_000.0,
             )
         }
     }

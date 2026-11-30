@@ -29,6 +29,7 @@ import com.v2ray.ang.handler.MmkvManager.removeSubscription
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.random.Random
@@ -382,12 +383,69 @@ object SettingsManager {
 
     /**
      * Get download speed test URL.
+     *
+     * A speed.cloudflare.com download endpoint is asked for exactly the configured data cap, so
+     * the server never sends more data than the test reads.
+     *
      * @return The download speed test URL.
      */
     fun getDownloadSpeedTestUrl(): String {
-        return MmkvManager.decodeSettingsString(AppConfig.PREF_DOWNLOAD_SPEED_TEST_URL)
+        val url = MmkvManager.decodeSettingsString(AppConfig.PREF_DOWNLOAD_SPEED_TEST_URL)
             ?.takeIf { it.isNotBlank() }
             ?: AppConfig.DOWNLOAD_SPEED_TEST_URL
+        return applyDownloadSpeedTestDataCap(url)
+    }
+
+    /**
+     * Limits a speed.cloudflare.com download URL to the configured data cap.
+     *
+     * @param url The configured download speed test URL.
+     * @return The URL with a rewritten `bytes` parameter, or [url] when it is not a Cloudflare
+     * download endpoint.
+     */
+    private fun applyDownloadSpeedTestDataCap(url: String): String {
+        val parsed = url.toHttpUrlOrNull() ?: return url
+        val isCloudflareDownload = (parsed.host == "speed.cloudflare.com" ||
+            parsed.host.endsWith(".speed.cloudflare.com")) &&
+            parsed.encodedPath.endsWith("/__down")
+        if (!isCloudflareDownload) {
+            return url
+        }
+        return parsed.newBuilder()
+            .setQueryParameter("bytes", getDownloadSpeedTestDataCapBytes().toString())
+            .build()
+            .toString()
+    }
+
+    /**
+     * Get the data cap of one download speed test.
+     * @return The configured cap in megabytes, or the default when the stored value is unusable.
+     */
+    fun getDownloadSpeedTestDataCapMb(): Int {
+        return MmkvManager.decodeSettingsString(AppConfig.PREF_DOWNLOAD_SPEED_TEST_DATA_CAP_MB)
+            ?.toIntOrNull()
+            ?.takeIf { it > 0 }
+            ?: AppConfig.DOWNLOAD_SPEED_TEST_DEFAULT_DATA_CAP_MB
+    }
+
+    /**
+     * Get the data cap of one download speed test in bytes.
+     * @return The configured cap in bytes; the single and the batch test both stop there.
+     */
+    fun getDownloadSpeedTestDataCapBytes(): Long =
+        getDownloadSpeedTestDataCapMb().toLong() * 1024L * 1024L
+
+    /**
+     * Get how many servers one download speed batch measures.
+     * @return The number of servers with the lowest delay, or [Int.MAX_VALUE] for all of them.
+     */
+    fun getDownloadSpeedTestMaxServers(): Int {
+        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_DOWNLOAD_SPEED_TEST_MAX_SERVERS)
+        if (value == AppConfig.DOWNLOAD_SPEED_TEST_ALL_SERVERS) {
+            return Int.MAX_VALUE
+        }
+        return value?.toIntOrNull()?.takeIf { it > 0 }
+            ?: AppConfig.DOWNLOAD_SPEED_TEST_DEFAULT_MAX_SERVERS
     }
 
     /**
@@ -478,6 +536,14 @@ object SettingsManager {
         ensureDefaultValue(AppConfig.PREF_DOMESTIC_DNS, AppConfig.DNS_DIRECT)
         ensureDefaultValue(AppConfig.PREF_DELAY_TEST_URL, AppConfig.DELAY_TEST_URL)
         ensureDefaultValue(AppConfig.PREF_DOWNLOAD_SPEED_TEST_URL, AppConfig.DOWNLOAD_SPEED_TEST_URL)
+        ensureDefaultValue(
+            AppConfig.PREF_DOWNLOAD_SPEED_TEST_DATA_CAP_MB,
+            AppConfig.DOWNLOAD_SPEED_TEST_DEFAULT_DATA_CAP_MB.toString()
+        )
+        ensureDefaultValue(
+            AppConfig.PREF_DOWNLOAD_SPEED_TEST_MAX_SERVERS,
+            AppConfig.DOWNLOAD_SPEED_TEST_DEFAULT_MAX_SERVERS.toString()
+        )
         ensureDefaultValue(AppConfig.PREF_IP_API_URL, AppConfig.IP_API_URL)
         ensureDefaultValue(AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT, AppConfig.HEVTUN_RW_TIMEOUT)
         ensureDefaultValue(AppConfig.PREF_MUX_CONCURRENCY, "8")
