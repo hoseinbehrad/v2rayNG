@@ -29,13 +29,27 @@ jobs:
           export ANDROID_NDK_HOME="$NDK_HOME"
           ls compile-hevtun.sh
           bash compile-hevtun.sh
-          find . -name 'libhev-socks5-tunnel.so' | head -20
+          echo "--- built libs:"
+          find . -name 'libhev-socks5-tunnel.so'
+          for f in $(find . -name 'libhev-socks5-tunnel.so' -not -path '*/jniLibs/*'); do
+            abi=$(basename "$(dirname "$f")")
+            case "$abi" in
+              arm64-v8a|armeabi-v7a|x86|x86_64)
+                mkdir -p "V2rayNG/app/src/main/jniLibs/$abi"
+                cp "$f" "V2rayNG/app/src/main/jniLibs/$abi/"
+                ;;
+            esac
+          done
+          echo "--- in jniLibs:"
+          find V2rayNG/app/src/main/jniLibs -name 'libhev-socks5-tunnel.so'
+          test -n "$(find V2rayNG/app/src/main/jniLibs -name 'libhev-socks5-tunnel.so')" \
+            || { echo "ERROR: hev library was not built"; exit 1; }
       - name: Build
         working-directory: V2rayNG
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
-      - name: Collect APKs
+      - name: Collect APKs and verify
         run: |
           mkdir dist
           find V2rayNG/app/build/outputs/apk -name '*.apk' | while read -r f; do
@@ -43,11 +57,10 @@ jobs:
             cp "$f" "dist/$name"
           done
           ls -la dist
-      - name: Check APK contents
-        run: |
           for f in dist/*arm64-v8a*.apk; do
             echo "== $f"
-            unzip -l "$f" | grep -i 'hev\|\.so' || echo "NO native libs found"
+            unzip -l "$f" | grep -i 'libhev' \
+              || { echo "ERROR: libhev missing in $f"; exit 1; }
           done
       - name: Publish release
         env:
