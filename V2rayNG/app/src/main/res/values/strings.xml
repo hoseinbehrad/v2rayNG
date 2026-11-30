@@ -370,6 +370,7 @@
     <string name="title_sub_update">Update subscription</string>
     <string name="title_ping_all_server">Test TCP delays (TCPing)</string>
     <string name="title_real_ping_all_server">Test real delays</string>
+    <string name="title_download_speed_all_server">Test download speed of all servers</string>
     <string name="menu_item_download_speed_test">Test download speed</string>
     <string name="title_user_asset_setting">Asset files</string>
     <string name="title_sort_by_test_results">Sort by test results</string>
@@ -433,6 +434,8 @@
     <string name="server_test_speed_no_data">no data received</string>
     <string name="server_test_speed_no_server">Select a server first</string>
     <string name="server_test_speed_service_not_running">Start the service before testing download speed</string>
+    <string name="server_test_speed_all_finished">Download speed measured on %1$d servers, %2$d failed</string>
+    <string name="server_test_speed_no_alive_server">No server in this group answered the delay test</string>
     <string name="connection_test_error">Connection test failed: %s</string>
     <string name="connection_test_fail">Internet unavailable</string>
     <string name="connection_test_error_status_code">Error code: #%d</string>

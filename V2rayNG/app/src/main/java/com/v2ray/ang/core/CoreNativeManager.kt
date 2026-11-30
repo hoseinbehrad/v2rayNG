@@ -97,4 +97,20 @@ object CoreNativeManager {
             throw e
         }
     }
+
+    /**
+     * Create an independent core controller for a test that must not disturb the running service.
+     *
+     * The batch test owns the controller for its whole run and stops the loop itself, so the
+     * lifecycle events carry no meaning here and are acknowledged without side effects.
+     */
+    fun newCoreController(): CoreController = newCoreController(SilentCoreCallback)
+
+    private object SilentCoreCallback : CoreCallbackHandler {
+        override fun startup(): Long = 0
+
+        override fun shutdown(): Long = 0
+
+        override fun onEmitStatus(l: Long, s: String?): Long = 0
+    }
 }

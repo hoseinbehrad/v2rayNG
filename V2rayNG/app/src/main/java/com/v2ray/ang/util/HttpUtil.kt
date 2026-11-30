@@ -242,7 +242,8 @@ object HttpUtil {
         httpPort: Int,
         proxyUsername: String?,
         proxyPassword: String?,
-        followRedirects: Boolean
+        followRedirects: Boolean,
+        proxyType: Proxy.Type = Proxy.Type.HTTP
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .connectTimeout(timeout.toLong(), TimeUnit.MILLISECONDS)
@@ -251,8 +252,9 @@ object HttpUtil {
             .followSslRedirects(followRedirects)
 
         if (httpPort != 0) {
-            builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(LOOPBACK, httpPort)))
-            if (!proxyUsername.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
+            builder.proxy(Proxy(proxyType, InetSocketAddress(LOOPBACK, httpPort)))
+            // SOCKS authentication is negotiated by the socket itself, not by a request header.
+            if (proxyType == Proxy.Type.HTTP && !proxyUsername.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
                 builder.proxyAuthenticator { _, response ->
                     if (response.request.header("Proxy-Authorization") != null) {
                         null
@@ -321,8 +323,19 @@ object HttpUtil {
         }
     }
 
-    /** Received byte count and transfer duration of one throughput sample. */
-    data class ThroughputSample(val bytes: Long, val elapsedMillis: Long)
+    /**
+     * Received byte count, transfer duration, and best full-window throughput of one sample.
+     *
+     * @param bytes The number of received body bytes.
+     * @param elapsedMillis The transfer duration in milliseconds.
+     * @param peakMbps The throughput of the fastest complete sampling window, or 0.0 when the
+     * transfer was too short to fill one.
+     */
+    data class ThroughputSample(
+        val bytes: Long,
+        val elapsedMillis: Long,
+        val peakMbps: Double = 0.0,
+    )
 
     /**
      * Reads the body of a URL through the configured proxy and samples the transfer.
@@ -335,7 +348,8 @@ object HttpUtil {
      * @param maxBytes The maximum number of body bytes to read.
      * @param maxMillis The maximum transfer duration in milliseconds.
      * @param isCancelled Polled before every chunk so a cancelled coroutine stops reading.
-     * @return The received byte count and transfer duration; zero bytes when the body was empty.
+     * @param proxyType The local inbound protocol; SOCKS is used for the batch test inbound.
+     * @return The received byte count, transfer duration, and peak window throughput.
      * @throws IOException If the request fails or the response is not successful.
      */
     @Throws(IOException::class)
@@ -344,14 +358,22 @@ object HttpUtil {
         maxBytes: Long,
         maxMillis: Long,
         isCancelled: () -> Boolean = { false },
+        proxyType: Proxy.Type = Proxy.Type.HTTP,
     ): ThroughputSample {
         val url = requireNotNull(request.url) { "Download speed test URL is empty" }
-        val client = buildOkHttpClient(request.timeout, request.httpPort, request.proxyUsername, request.proxyPassword, followRedirects = true)
+        val client = buildOkHttpClient(
+            request.timeout,
+            request.httpPort,
+            request.proxyUsername,
+            request.proxyPassword,
+            followRedirects = true,
+            proxyType = proxyType
+        )
         val requestBuilder = Request.Builder()
             .url(url)
             .get()
             .header("Connection", "close")
-        if (request.httpPort != 0 && !request.proxyUsername.isNullOrBlank() && !request.proxyPassword.isNullOrBlank()) {
+        if (request.httpPort != 0 && proxyType == Proxy.Type.HTTP && !request.proxyUsername.isNullOrBlank() && !request.proxyPassword.isNullOrBlank()) {
             requestBuilder.header("Proxy-Authorization", Credentials.basic(request.proxyUsername, request.proxyPassword))
         }
 
@@ -360,8 +382,13 @@ object HttpUtil {
                 throw IOException("Request failed with status code ${response.code}")
             }
             val body = response.body ?: throw IOException("Response body is empty")
+            val peakWindowNanos = AppConfig.DOWNLOAD_SPEED_TEST_PEAK_WINDOW_MILLIS * 1_000_000L
+            val maxNanos = maxMillis * 1_000_000L
             var total = 0L
             var startedNanos = 0L
+            var windowStartNanos = 0L
+            var windowBytes = 0L
+            var peakWindowBytesPerSecond = 0L
             val buffer = ByteArray(THROUGHPUT_BUFFER_SIZE)
             body.byteStream().use { input ->
                 while (total < maxBytes) {
@@ -369,14 +396,31 @@ object HttpUtil {
                     val read = input.read(buffer)
                     if (read < 0) break
                     if (read == 0) continue
-                    if (startedNanos == 0L) startedNanos = System.nanoTime()
+                    val now = System.nanoTime()
+                    if (startedNanos == 0L) {
+                        startedNanos = now
+                        windowStartNanos = now
+                    }
                     total += read
-                    if (System.nanoTime() - startedNanos >= maxMillis * 1_000_000L) break
+                    windowBytes += read
+                    val windowNanos = now - windowStartNanos
+                    if (windowNanos >= peakWindowNanos) {
+                        // Only complete windows count, so a trailing burst cannot win the peak.
+                        val bytesPerSecond = windowBytes * 1_000_000_000L / maxOf(1L, windowNanos)
+                        peakWindowBytesPerSecond = maxOf(peakWindowBytesPerSecond, bytesPerSecond)
+                        windowStartNanos = now
+                        windowBytes = 0L
+                    }
+                    if (now - startedNanos >= maxNanos) break
                 }
             }
             if (startedNanos == 0L) return ThroughputSample(0L, 0L)
             val elapsedNanos = System.nanoTime() - startedNanos
-            return ThroughputSample(total, maxOf(1L, elapsedNanos / 1_000_000L))
+            return ThroughputSample(
+                bytes = total,
+                elapsedMillis = maxOf(1L, elapsedNanos / 1_000_000L),
+                peakMbps = peakWindowBytesPerSecond * 8.0 / 1_000_000_000.0,
+            )
         }
     }
 

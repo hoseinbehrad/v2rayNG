@@ -150,6 +150,18 @@ object AppConfig {
     const val DOWNLOAD_SPEED_TEST_MAX_BYTES = 10 * 1024 * 1024
     const val DOWNLOAD_SPEED_TEST_MAX_MILLIS = 8_000L
     const val DOWNLOAD_SPEED_TEST_TIMEOUT_MILLIS = 5_000
+
+    /**
+     * Batch results report the throughput of the best full 1-second window, so one short burst
+     * cannot inflate the value of a server that is slow on average.
+     */
+    const val DOWNLOAD_SPEED_TEST_PEAK_WINDOW_MILLIS = 1_000L
+
+    /**
+     * Stored batch result of a server whose test failed; 0.0 means "never tested", so a failure
+     * must stay negative to remain visible in the list.
+     */
+    const val DOWNLOAD_SPEED_TEST_FAILED_MBPS = -1.0
     const val OBSERVATORY_LEAST_PING_INTERVAL = "3m"
     const val OBSERVATORY_LEAST_LOAD_INTERVAL = "5m"
     const val OBSERVATORY_LEAST_LOAD_METHOD = "HEAD"
@@ -217,6 +229,13 @@ object AppConfig {
     const val MSG_MEASURE_DOWNLOAD_SPEED = 9
     const val MSG_MEASURE_DOWNLOAD_SPEED_RESULT = 91
     const val MSG_MEASURE_DOWNLOAD_SPEED_CANCEL = 92
+
+    /** Batch download speed test: one run for every server of a group. */
+    const val MSG_MEASURE_DOWNLOAD_SPEED_ALL = 93
+    const val MSG_MEASURE_DOWNLOAD_SPEED_ALL_PROGRESS = 94
+    const val MSG_MEASURE_DOWNLOAD_SPEED_ALL_RESULT = 95
+    const val MSG_MEASURE_DOWNLOAD_SPEED_ALL_FINISH = 96
+    const val MSG_MEASURE_DOWNLOAD_SPEED_ALL_CANCEL = 97
 
     const val MSG_SUB_UPDATE_START = 8
     const val MSG_SUB_UPDATE_CANCEL = 81

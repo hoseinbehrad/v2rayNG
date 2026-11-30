@@ -8,6 +8,7 @@ import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.Socket
 import java.net.UnknownHostException
 import java.util.Locale
@@ -138,6 +139,64 @@ object SpeedtestManager {
             bytes = sample.bytes
         )
     }
+
+    /** Result of one batch download speed test: the reported throughput and received bytes. */
+    data class PeakDownloadSpeed(val mbps: Double, val bytes: Long)
+
+    /**
+     * Measures download throughput for the batch test through the loopback inbound of the
+     * per-server core started by [com.v2ray.ang.service.DownloadSpeedBatchWorker].
+     *
+     * The reported value is the best complete 1-second window, because a batch run is too short
+     * for a whole-transfer average to describe the link a browser would see. A transfer that ends
+     * before one window completes falls back to the average of the whole transfer.
+     *
+     * @param url The download speed test URL.
+     * @param httpPort The loopback SOCKS inbound port of the per-server core.
+     * @param isCancelled Polled while reading so cancelling the owning coroutine stops the transfer.
+     * @return The reported throughput and the number of received body bytes.
+     * @throws IOException If the URL or the inbound is unusable, or the request fails.
+     */
+    @Throws(IOException::class)
+    fun measureDownloadSpeedPeak(
+        url: String,
+        httpPort: Int,
+        isCancelled: () -> Boolean = { false }
+    ): PeakDownloadSpeed {
+        if (url.isBlank()) {
+            throw IOException("Download speed test URL is empty")
+        }
+        if (httpPort <= 0) {
+            throw IOException("Local proxy inbound is not available")
+        }
+
+        val sample = HttpUtil.downloadThroughput(
+            request = UrlContentRequest(
+                url = url,
+                timeout = AppConfig.DOWNLOAD_SPEED_TEST_TIMEOUT_MILLIS,
+                httpPort = httpPort
+            ),
+            maxBytes = AppConfig.DOWNLOAD_SPEED_TEST_MAX_BYTES.toLong(),
+            maxMillis = AppConfig.DOWNLOAD_SPEED_TEST_MAX_MILLIS,
+            isCancelled = isCancelled,
+            proxyType = Proxy.Type.SOCKS
+        )
+        return PeakDownloadSpeed(
+            mbps = resolveDownloadMbps(sample.bytes, sample.elapsedMillis, sample.peakMbps),
+            bytes = sample.bytes
+        )
+    }
+
+    /**
+     * Chooses the throughput to report for one batch sample.
+     *
+     * @param bytes The number of received body bytes.
+     * @param elapsedMillis The transfer duration in milliseconds.
+     * @param peakMbps The best complete sampling window, or 0.0 when none completed.
+     * @return The peak window throughput, or the whole-transfer average when no window completed.
+     */
+    internal fun resolveDownloadMbps(bytes: Long, elapsedMillis: Long, peakMbps: Double): Double =
+        if (peakMbps > 0.0) peakMbps else computeDownloadMbps(bytes, elapsedMillis)
 
     /**
      * Converts a received byte count and its transfer duration to decimal megabits per second.

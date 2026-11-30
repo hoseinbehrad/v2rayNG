@@ -70,6 +70,7 @@ private const val TEXT_LINE_HEIGHT_FACTOR = 1.3f
 fun MainBottomBar(
     displayText: String,
     isRunning: Boolean,
+    isTesting: Boolean,
     isDarkTheme: Boolean,
     onAction: (MainAction) -> Unit,
     modifier: Modifier = Modifier
@@ -116,7 +117,14 @@ fun MainBottomBar(
                         .shadow(elevation = 3.dp, shape = CircleShape)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(onClick = { onAction(MainAction.TestCurrentServer) })
+                        .clickable(
+                            onClick = {
+                                // While a test runs the track stops it, so either phase can be cancelled.
+                                onAction(
+                                    if (isTesting) MainAction.CancelTesting else MainAction.TestCurrentServer
+                                )
+                            }
+                        )
                 )
                 CompositionLocalProvider(LocalLayoutDirection provides textLayoutDirection) {
                     Box(

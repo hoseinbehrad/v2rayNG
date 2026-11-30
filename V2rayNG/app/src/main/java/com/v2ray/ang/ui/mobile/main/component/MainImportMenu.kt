@@ -39,6 +39,7 @@ enum class MainMoreMenuAction(@StringRes val labelRes: Int) {
     TestAll(R.string.title_ping_all_server),
     TestAllRealPing(R.string.title_real_ping_all_server),
     DownloadSpeedTest(R.string.menu_item_download_speed_test),
+    DownloadSpeedTestAll(R.string.title_download_speed_all_server),
     UpdateSubscriptions(R.string.title_sub_update)
 }
 
@@ -69,10 +70,21 @@ fun ImportMenuContent(onAction: (MainAction) -> Unit) = AppDropdownMenuItems(
 )
 
 @Composable
-fun MoreMenuContent(isRunning: Boolean, onSelected: (MainMoreMenuAction) -> Unit) = AppDropdownMenuItems(
+fun MoreMenuContent(
+    isRunning: Boolean,
+    isSpeedTesting: Boolean,
+    onSelected: (MainMoreMenuAction) -> Unit
+) = AppDropdownMenuItems(
     items = MainMoreMenuAction.entries,
     labelRes = { it.labelRes },
-    enabled = { it != MainMoreMenuAction.DownloadSpeedTest || isRunning },
+    enabled = { item ->
+        when (item) {
+            // The batch test starts its own core, so it needs no running service.
+            MainMoreMenuAction.DownloadSpeedTest -> isRunning
+            MainMoreMenuAction.DownloadSpeedTestAll -> !isSpeedTesting
+            else -> true
+        }
+    },
     onSelected = onSelected
 )
 

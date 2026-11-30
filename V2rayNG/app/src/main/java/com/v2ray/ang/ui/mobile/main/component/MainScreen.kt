@@ -165,6 +165,7 @@ fun MainScreen(
                 MainTopBar(
                     isLoading = isLoading,
                     isRunning = isRunning,
+                    isSpeedTesting = uiState.isSpeedTesting,
                     showSearch = showSearch,
                     searchQuery = searchQuery,
                     onSearchQueryChange = { onAction(MainAction.Search(it)) },
@@ -187,6 +188,7 @@ fun MainScreen(
                             MainMoreMenuAction.TestAll -> onAction(MainAction.TestAllServers)
                             MainMoreMenuAction.TestAllRealPing -> onAction(MainAction.TestRealAllServers)
                             MainMoreMenuAction.DownloadSpeedTest -> onAction(MainAction.TestCurrentServerDownloadSpeed)
+                            MainMoreMenuAction.DownloadSpeedTestAll -> onAction(MainAction.TestAllServersDownloadSpeed)
                             MainMoreMenuAction.UpdateSubscriptions -> showUpdateSubDialog = true
                         }
                     }
@@ -263,6 +265,7 @@ fun MainScreen(
                 MainBottomBar(
                     displayText = displayText,
                     isRunning = isRunning,
+                    isTesting = uiState.isTesting,
                     isDarkTheme = isDarkTheme,
                     onAction = onAction,
                     modifier = Modifier

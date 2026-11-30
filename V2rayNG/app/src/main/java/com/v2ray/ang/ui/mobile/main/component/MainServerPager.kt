@@ -389,10 +389,12 @@ private fun ServerListItem(
     } else {
         stringResource(R.string.server_test_delay_value, row.testDelayMillis)
     }
-    val speedResult = if (row.testSpeedMbps > 0.0) {
-        stringResource(R.string.server_test_speed_value, SpeedtestManager.formatMbps(row.testSpeedMbps))
-    } else {
-        ""
+    val speedResult = when {
+        row.testSpeedMbps > 0.0 ->
+            stringResource(R.string.server_test_speed_value, SpeedtestManager.formatMbps(row.testSpeedMbps))
+        // A tested server that failed keeps a negative value, which no unmeasured server has.
+        row.testSpeedMbps < 0.0 -> "✗"
+        else -> ""
     }
     val selectedStateDescription = if (isSelected) {
         stringResource(R.string.acc_selected_server)
@@ -504,7 +506,7 @@ private fun ServerListItem(
                     Text(
                         speedResult,
                         style = MaterialTheme.typography.bodySmall,
-                        color = colorPing,
+                        color = if (row.testSpeedMbps < 0.0) colorPingRed else colorPing,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

@@ -87,7 +87,7 @@ object MessageHelper {
             intent.putExtra("content", message)
             requestId?.let { intent.putExtra(EXTRA_REQUEST_ID, it) }
             when (message.key) {
-                AppConfig.MSG_MEASURE_CONFIG_START -> {
+                AppConfig.MSG_MEASURE_CONFIG_START, AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         ContextCompat.startForegroundService(ctx, intent)
                     } else {
@@ -95,7 +95,7 @@ object MessageHelper {
                     }
                 }
 
-                AppConfig.MSG_MEASURE_CONFIG_CANCEL -> {
+                AppConfig.MSG_MEASURE_CONFIG_CANCEL, AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL_CANCEL -> {
                     // Do not wake up service just to cancel; stop only if it is already running.
                     ctx.stopService(intent)
                 }
@@ -108,6 +108,8 @@ object MessageHelper {
             LogUtil.e(AppConfig.TAG, "Failed to send message to test service", e)
             if (message.key == AppConfig.MSG_MEASURE_CONFIG_START) {
                 sendMsg2UI(ctx, AppConfig.MSG_MEASURE_CONFIG_CANCEL, "", requestId)
+            } else if (message.key == AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL) {
+                sendMsg2UI(ctx, AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL_CANCEL, "", requestId)
             }
         }
     }

@@ -27,6 +27,7 @@ data class MainUiState(
     val selectedGuid: String? = null,
     val isRunning: Boolean = false,
     val isTesting: Boolean = false,
+    val isSpeedTesting: Boolean = false,
     val status: MainStatus = MainStatus.Disconnected,
     val searchQuery: String = "",
     val locateTarget: LocateTarget? = null,
@@ -46,6 +47,7 @@ sealed interface MainAction {
     data object TestCurrentServerDownloadSpeed : MainAction
     data object TestAllServers : MainAction
     data object TestRealAllServers : MainAction
+    data object TestAllServersDownloadSpeed : MainAction
     data object CancelTesting : MainAction
     data object RemoveAllServers : MainAction
     data object RemoveDuplicateServers : MainAction
@@ -96,6 +98,10 @@ sealed class MainServiceEvent {
     data class MeasureConfigNotify(val progress: String, val requestId: String) : MainServiceEvent()
     data class MeasureConfigFinish(val requestId: String) : MainServiceEvent()
     data class MeasureConfigCancelled(val requestId: String) : MainServiceEvent()
+    data class DownloadSpeedBatchProgress(val progress: String, val requestId: String) : MainServiceEvent()
+    data class DownloadSpeedBatchResult(val result: DownloadSpeedTestResult, val requestId: String) : MainServiceEvent()
+    data class DownloadSpeedBatchFinish(val requestId: String) : MainServiceEvent()
+    data class DownloadSpeedBatchCancelled(val requestId: String) : MainServiceEvent()
 }
 
 /** Main-thread request ownership; a late reply must not complete a newer test. */
@@ -104,9 +110,11 @@ internal class MainTestRequests {
 
     private var current: String? = null
     private var speed: String? = null
+    private var speedBatch: String? = null
     var bulk: Bulk? = null
         private set
-    val isTesting: Boolean get() = current != null || bulk != null
+    val isTesting: Boolean get() = current != null || bulk != null || speedBatch != null
+    val isSpeedBatchTesting: Boolean get() = speedBatch != null
 
     fun beginCurrent(): String = UUID.randomUUID().toString().also { current = it }
 
@@ -138,5 +146,19 @@ internal class MainTestRequests {
         if (id != speed) return false
         speed = null
         return true
+    }
+
+    fun beginSpeedBatch(): String = UUID.randomUUID().toString().also { speedBatch = it }
+
+    fun isSpeedBatch(id: String): Boolean = speedBatch != null && id == speedBatch
+
+    fun completeSpeedBatch(id: String): Boolean {
+        if (!isSpeedBatch(id)) return false
+        speedBatch = null
+        return true
+    }
+
+    fun cancelSpeedBatch() {
+        speedBatch = null
     }
 }

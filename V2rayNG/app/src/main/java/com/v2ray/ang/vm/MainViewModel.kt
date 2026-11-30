@@ -137,6 +137,17 @@ class MainViewModel(
 
                 AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_CANCEL -> MainServiceEvent.DownloadSpeedCancelled(requestId)
 
+                AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL_PROGRESS -> MainServiceEvent.DownloadSpeedBatchProgress(
+                    safeIntent.getStringExtra("content").orEmpty(), requestId
+                )
+
+                AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL_RESULT -> safeIntent
+                    .serializable<DownloadSpeedTestResult>("content")
+                    ?.let { MainServiceEvent.DownloadSpeedBatchResult(it, requestId) }
+
+                AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL_FINISH -> MainServiceEvent.DownloadSpeedBatchFinish(requestId)
+                AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL_CANCEL -> MainServiceEvent.DownloadSpeedBatchCancelled(requestId)
+
                 AppConfig.MSG_MEASURE_CONFIG_SUCCESS -> safeIntent
                     .serializable<RealPingResult>("content")
                     ?.let { MainServiceEvent.MeasureConfigSuccess(it, requestId) }
@@ -217,6 +228,9 @@ class MainViewModel(
 
     private val testRequests = MainTestRequests()
     private var bulkTestJob: Job? = null
+    private var speedBatchPendingGroupId: String? = null
+    private var speedBatchSucceeded = 0
+    private var speedBatchFailed = 0
 
     private val initialPageReady = CompletableDeferred<Unit>()
 
@@ -290,6 +304,8 @@ class MainViewModel(
             is MainServiceEvent.MeasureConfigCancelled -> {
                 if (testRequests.completeBulk(event.requestId) != null) {
                     cancelPendingTestResults()
+                    // A stopped delay run must not start the queued speed batch afterwards.
+                    speedBatchPendingGroupId = null
                     resetTestStatus()
                 }
             }
@@ -314,6 +330,44 @@ class MainViewModel(
             is MainServiceEvent.DownloadSpeedCancelled -> {
                 // A stopped or superseded test keeps the previous row value and stays silent.
                 testRequests.completeSpeed(event.requestId)
+            }
+
+            is MainServiceEvent.DownloadSpeedBatchProgress -> {
+                if (!testRequests.isSpeedBatch(event.requestId)) return
+                _uiState.update { it.copy(status = MainStatus.TestProgress(event.progress)) }
+            }
+
+            is MainServiceEvent.DownloadSpeedBatchResult -> {
+                if (!testRequests.isSpeedBatch(event.requestId)) return
+                val result = event.result
+                // A failed server is stored as a negative value so it stays distinct from "never tested".
+                val mbps = if (result.mbps > 0.0) result.mbps else AppConfig.DOWNLOAD_SPEED_TEST_FAILED_MBPS
+                if (mbps > 0.0) speedBatchSucceeded++ else speedBatchFailed++
+                viewModelScope.launch {
+                    withContext(ioDispatcher) {
+                        MmkvManager.encodeServerTestSpeedMbps(result.guid, mbps)
+                    }
+                    applyTestSpeedResult(result.guid, mbps)
+                }
+            }
+
+            is MainServiceEvent.DownloadSpeedBatchFinish -> {
+                if (!testRequests.completeSpeedBatch(event.requestId)) return
+                val succeeded = speedBatchSucceeded
+                val failed = speedBatchFailed
+                speedBatchSucceeded = 0
+                speedBatchFailed = 0
+                _uiState.update { it.copy(isSpeedTesting = false) }
+                resetTestStatus()
+                toastSuccess(getString(R.string.server_test_speed_all_finished, succeeded + failed, failed))
+            }
+
+            is MainServiceEvent.DownloadSpeedBatchCancelled -> {
+                testRequests.completeSpeedBatch(event.requestId)
+                speedBatchSucceeded = 0
+                speedBatchFailed = 0
+                _uiState.update { it.copy(isSpeedTesting = false) }
+                resetTestStatus()
             }
         }
     }
@@ -441,6 +495,7 @@ class MainViewModel(
             MainAction.RefreshGroups -> setupGroupTab(forceRefresh = true)
             MainAction.TestAllServers -> testAllRealPing(true)
             MainAction.TestRealAllServers -> testAllRealPing()
+            MainAction.TestAllServersDownloadSpeed -> testAllServersDownloadSpeed()
             MainAction.TestCurrentServerDownloadSpeed -> testCurrentServerDownloadSpeed()
             MainAction.CancelTesting -> cancelAllPing()
             MainAction.RemoveAllServers -> removeAllServerAsync()
@@ -985,8 +1040,23 @@ class MainViewModel(
         testRequests.cancelBulk()
         testRequests.invalidateCurrent()
         cancelPendingTestResults()
+        speedBatchPendingGroupId = null
+        cancelSpeedBatch()
         resetTestStatus()
         cancelAllPingService()
+    }
+
+    private fun cancelSpeedBatch() {
+        if (!testRequests.isSpeedBatchTesting) {
+            if (uiState.value.isSpeedTesting) {
+                _uiState.update { it.copy(isSpeedTesting = false) }
+            }
+            return
+        }
+        testRequests.cancelSpeedBatch()
+        speedBatchSucceeded = 0
+        speedBatchFailed = 0
+        _uiState.update { it.copy(isSpeedTesting = false) }
     }
 
     private fun resetTestStatus() {
@@ -1093,9 +1163,99 @@ class MainViewModel(
     private fun onTestsFinished(requestId: String) {
         if (testRequests.completeBulk(requestId) == null) return
         resetTestStatus()
+        val pendingSpeedGroupId = speedBatchPendingGroupId
+        speedBatchPendingGroupId = null
         viewModelScope.launch(ioDispatcher) {
             cacheMutex.withLock { groupDataCache.clear() }
             reloadAllGroups(_uiState.value.groups.map { it.id })
+            if (pendingSpeedGroupId != null) {
+                startSpeedBatch(pendingSpeedGroupId)
+            }
+        }
+    }
+
+    /**
+     * Runs a download speed batch for every server of the current group.
+     *
+     * The click first refreshes the delays of the group, because a server that cannot answer the
+     * delay test cannot download either. The batch starts once that delay run finishes, and it is
+     * joined rather than restarted when a delay run is already in flight.
+     */
+    fun testAllServersDownloadSpeed() {
+        if (testRequests.isSpeedBatchTesting) return
+        val groupId = uiState.value.selectedGroupId
+        if (currentServers().isEmpty()) return
+        if (testRequests.bulk != null) {
+            speedBatchPendingGroupId = groupId
+            return
+        }
+        testAllRealPing()
+        // Set after the reset inside testAllRealPing, so the queued click survives it.
+        speedBatchPendingGroupId = groupId
+    }
+
+    private suspend fun startSpeedBatch(groupId: String) {
+        val servers = try {
+            loadGroup(groupId, forceRefresh = true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to load servers for the download speed batch", error)
+            toastError(R.string.server_test_speed_no_alive_server)
+            resetTestStatus()
+            return
+        }
+        val targets = servers.filter { it.testDelayMillis > 0L }
+        if (targets.isEmpty()) {
+            toastError(R.string.server_test_speed_no_alive_server)
+            resetTestStatus()
+            return
+        }
+
+        val guids = targets.map { it.guid }
+        // A new run clears every server of the group, so no row keeps a value it was not given.
+        val clearedGuids = servers.map { it.guid }.toHashSet()
+        withContext(ioDispatcher) {
+            MmkvManager.clearAllTestSpeedResults(clearedGuids.toList())
+        }
+        clearSpeedResults(groupId, clearedGuids)
+
+        val requestId = testRequests.beginSpeedBatch()
+        _uiState.update {
+            it.copy(
+                isTesting = true,
+                isSpeedTesting = true,
+                status = MainStatus.TestProgress("0 / ${guids.size}")
+            )
+        }
+        sendMsg2TestService(
+            TestServiceMessage(key = AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL, serverGuids = guids),
+            requestId
+        )
+    }
+
+    /** Clears the previous speeds of a group before a new run, so no row shows a stale value. */
+    private suspend fun clearSpeedResults(groupId: String, guids: Set<String>) {
+        cacheMutex.withLock {
+            groupDataCache[groupId]?.let { cached ->
+                groupDataCache[groupId] = cached.map { server ->
+                    if (server.guid in guids && server.testSpeedMbps != 0.0) {
+                        server.copy(testSpeedMbps = 0.0)
+                    } else {
+                        server
+                    }
+                }
+            }
+        }
+        mutableServerGroupState(groupId).update { current ->
+            current.copy(
+                servers = current.servers.map { server ->
+                    if (server.guid in guids && server.testSpeedMbps != 0.0) server.copy(testSpeedMbps = 0.0) else server
+                },
+                rows = current.rows.map { row ->
+                    if (row.guid in guids && row.testSpeedMbps != 0.0) row.copy(testSpeedMbps = 0.0) else row
+                },
+            )
         }
     }
 

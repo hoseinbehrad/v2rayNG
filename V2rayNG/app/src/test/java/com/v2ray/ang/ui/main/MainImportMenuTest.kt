@@ -16,6 +16,7 @@ class MainImportMenuTest {
                 MainMoreMenuAction.RestartService,
                 MainMoreMenuAction.DeleteAll,
                 MainMoreMenuAction.DownloadSpeedTest,
+                MainMoreMenuAction.DownloadSpeedTestAll,
             ),
             MainMoreMenuAction.entries - tvMoreMenuActions.toSet(),
         )

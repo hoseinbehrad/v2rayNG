@@ -61,6 +61,7 @@ internal val tvMoreMenuActions = MainMoreMenuAction.entries - setOf(
     MainMoreMenuAction.RestartService,
     MainMoreMenuAction.DeleteAll,
     MainMoreMenuAction.DownloadSpeedTest,
+    MainMoreMenuAction.DownloadSpeedTestAll,
 )
 
 internal enum class TvToolbarAction {
@@ -248,6 +249,7 @@ private fun MainMoreMenuAction.dispatch(onAction: (MainAction) -> Unit, onBulkDe
         MainMoreMenuAction.TestAll -> onAction(MainAction.TestAllServers)
         MainMoreMenuAction.TestAllRealPing -> onAction(MainAction.TestRealAllServers)
         MainMoreMenuAction.DownloadSpeedTest -> Unit // Not shown in the TV menu.
+        MainMoreMenuAction.DownloadSpeedTestAll -> Unit // Not shown in the TV menu.
         MainMoreMenuAction.UpdateSubscriptions -> onAction(MainAction.UpdateSubscriptions)
     }
 }

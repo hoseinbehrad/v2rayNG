@@ -32,6 +32,7 @@ import com.v2ray.ang.ui.mobile.main.MainAction
 fun MainTopBar(
     isLoading: Boolean,
     isRunning: Boolean,
+    isSpeedTesting: Boolean,
     showSearch: Boolean,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
@@ -109,7 +110,7 @@ fun MainTopBar(
                         .heightIn(max = maxMenuHeight)
                         .verticalScrollbar(moreMenuScrollState)
                 ) {
-                    MoreMenuContent(isRunning) { action ->
+                    MoreMenuContent(isRunning, isSpeedTesting) { action ->
                         showMenu = false
                         onMoreMenuAction(action)
                     }

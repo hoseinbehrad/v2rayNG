@@ -86,6 +86,75 @@ object CoreConfigManager {
     }
 
     /**
+     * Build the runtime configuration for one server of the batch download speed test.
+     *
+     * The delay-test trimming is reused, then one loopback SOCKS inbound is added, so the test can
+     * download through the profile under test without touching the running service or its ports.
+     *
+     * @param socksPort The loopback port the batch worker connects to; it must already be free.
+     */
+    fun getV2rayConfig4DownloadSpeedBatch(context: Context, guid: String, socksPort: Int): ConfigResult {
+        try {
+            val configContext = CoreConfigContextBuilder.build(context, guid)
+                ?: return ConfigResult(
+                    status = false,
+                    guid = guid,
+                    errorMessage = "Failed to build config context"
+                )
+            val inbound = createSpeedBatchInbound(socksPort)
+            if (configContext.isCustom) {
+                val custom = buildV2rayCustomConfig(configContext)
+                if (!custom.status) {
+                    return custom
+                }
+                // A custom profile brings no inbound of its own, so the test adds one.
+                return custom.copy(content = appendInbound(custom.content, inbound) ?: custom.content)
+            }
+            val v2rayConfig = buildUnifiedConfig(configContext)
+            postProcessForSpeedtest(v2rayConfig)
+            v2rayConfig.inbounds.add(inbound)
+
+            return toConfigResult(configContext, v2rayConfig)
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to get V2ray config for download speed batch", e)
+            return ConfigResult(
+                status = false,
+                guid = guid,
+                errorMessage = "Failed to get V2ray config: ${e.message ?: e.javaClass.simpleName}"
+            )
+        }
+    }
+
+    /**
+     * Loopback SOCKS inbound that exists only while one batch measurement runs.
+     *
+     * It listens on 127.0.0.1 for that measurement only, so it needs no credentials and no
+     * sniffing, and the batch client reaches it through a plain SOCKS socket.
+     */
+    private fun createSpeedBatchInbound(port: Int) = V2rayConfig.InboundBean(
+        tag = "speedtest-socks",
+        port = port,
+        protocol = EConfigType.SOCKS.name.lowercase(),
+        listen = AppConfig.LOOPBACK,
+        settings = V2rayConfig.InboundBean.InSettingsBean(auth = "noauth", udp = false),
+        sniffing = V2rayConfig.InboundBean.SniffingBean(enabled = false, destOverride = ArrayList())
+    )
+
+    /**
+     * Appends one inbound to a custom profile without altering its other sections.
+     *
+     * @return The serialized configuration, or null when the stored config is not a JSON object.
+     */
+    private fun appendInbound(content: String, inbound: V2rayConfig.InboundBean): String? {
+        val json = JsonUtil.parseString(content) ?: return null
+        val inbounds = json.get("inbounds")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?: JsonArray().also { json.add("inbounds", it) }
+        val inboundJson = JsonUtil.parseString(JsonUtil.toJson(inbound)) ?: return null
+        inbounds.add(inboundJson)
+        return JsonUtil.toJsonPretty(json)
+    }
+
+    /**
      * Build configuration for custom profiles.
      */
     private fun buildV2rayCustomConfig(configContext: CoreConfigContext): ConfigResult {

@@ -9,6 +9,8 @@ import androidx.core.app.NotificationCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreNativeManager
+import com.v2ray.ang.dto.DownloadSpeedBatchEvent
+import com.v2ray.ang.dto.DownloadSpeedTestResult
 import com.v2ray.ang.dto.RealPingEvent
 import com.v2ray.ang.dto.RealPingResult
 import com.v2ray.ang.dto.TestServiceMessage
@@ -30,6 +32,8 @@ class CoreTestService : Service() {
 
     // manage active batch workers so each batch is independent and cancellable
     private val activeWorkers = ConcurrentHashMap<RealPingWorkerService, String>()
+    private var speedBatchWorker: DownloadSpeedBatchWorker? = null
+    private var speedBatchRequestId: String = ""
     private val cancelAction by lazy {
         val intent = Intent(this, CoreTestService::class.java).putExtra(
             "content",
@@ -71,6 +75,7 @@ class CoreTestService : Service() {
     override fun onDestroy() {
         LogUtil.i(AppConfig.TAG, "CoreTestService is being destroyed, cancelling ${activeWorkers.size} active workers")
         cancelWorkers()
+        cancelSpeedBatch()
         NotificationHelper.stopForeground(this)
         super.onDestroy()
     }
@@ -95,11 +100,25 @@ class CoreTestService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        // Foreground entry happens before intent data is read, so the batch title is corrected here.
+        if (message.key == AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL) {
+            NotificationHelper.updateNotification(
+                channelType = NotificationChannelType.CORE_TEST,
+                context = this,
+                title = getString(R.string.app_name),
+                content = getString(R.string.title_download_speed_all_server)
+            )
+        }
 
         when (message.key) {
             AppConfig.MSG_MEASURE_CONFIG_START -> handleMeasureStart(
                 message, startId, intent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty()
             )
+
+            AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL -> handleSpeedBatchStart(
+                message, startId, intent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty()
+            )
+
             AppConfig.MSG_MEASURE_CONFIG_CANCEL -> handleMeasureCancel()
             else -> {
                 NotificationHelper.stopForeground(this); stopSelf(startId)
@@ -184,6 +203,7 @@ class CoreTestService : Service() {
     private fun handleMeasureCancel() {
         LogUtil.i(AppConfig.TAG, "CoreTestService received cancel message, cancelling ${activeWorkers.size} active workers")
         cancelWorkers()
+        cancelSpeedBatch()
         NotificationHelper.stopForeground(this)
         stopSelf()
     }
@@ -195,6 +215,74 @@ class CoreTestService : Service() {
                 worker.cancel()
                 MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_CANCEL, "", requestId)
             }
+        }
+    }
+
+    private fun handleSpeedBatchStart(message: TestServiceMessage, startId: Int, requestId: String) {
+        if (message.serverGuids.isEmpty()) {
+            MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL_CANCEL, "", requestId)
+            NotificationHelper.stopForeground(this)
+            stopSelf(startId)
+            return
+        }
+
+        LogUtil.i(AppConfig.TAG, "CoreTestService starting download speed batch for ${message.serverGuids.size} servers")
+        cancelSpeedBatch()
+        speedBatchRequestId = requestId
+        lateinit var worker: DownloadSpeedBatchWorker
+        worker = DownloadSpeedBatchWorker(
+            context = this,
+            guids = message.serverGuids,
+            onEvent = { event ->
+                if (speedBatchWorker === worker) {
+                    handleSpeedBatchEvent(event, requestId)
+                }
+            }
+        )
+        speedBatchWorker = worker
+        worker.start()
+    }
+
+    private fun handleSpeedBatchEvent(event: DownloadSpeedBatchEvent, requestId: String) {
+        when (event) {
+            is DownloadSpeedBatchEvent.Progress -> {
+                NotificationHelper.updateNotification(
+                    channelType = NotificationChannelType.CORE_TEST,
+                    context = this,
+                    title = getString(R.string.app_name),
+                    content = getString(R.string.connection_running_task_left, event.text)
+                )
+                MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL_PROGRESS, event.text, requestId)
+            }
+
+            is DownloadSpeedBatchEvent.Result -> MessageHelper.sendMsg2UI(
+                this,
+                AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL_RESULT,
+                DownloadSpeedTestResult(event.guid, event.mbps, event.errorMessage),
+                requestId,
+            )
+
+            DownloadSpeedBatchEvent.Finish -> {
+                speedBatchWorker = null
+                speedBatchRequestId = ""
+                MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL_FINISH, "", requestId)
+                if (activeWorkers.isEmpty()) {
+                    NotificationHelper.stopForeground(this)
+                    stopSelf()
+                }
+            }
+        }
+    }
+
+    /** Stops the running batch and answers its request once, so a late reply cannot land twice. */
+    private fun cancelSpeedBatch() {
+        val worker = speedBatchWorker ?: return
+        val requestId = speedBatchRequestId
+        speedBatchWorker = null
+        speedBatchRequestId = ""
+        worker.cancel()
+        if (requestId.isNotEmpty()) {
+            MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_DOWNLOAD_SPEED_ALL_CANCEL, "", requestId)
         }
     }
 }
